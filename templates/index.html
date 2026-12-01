@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ParkControl - Sistema de Estacionamento</title>
+    <style>
+        :root {
+            --primary: #1e293b;
+            --accent: #2563eb;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; background: var(--bg); color: #334155; }
+        header { background: var(--primary); color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+        nav { background: #334155; display: flex; gap: 5px; padding: 0 2rem; }
+        nav button { background: transparent; border: none; color: #cbd5e1; padding: 12px 18px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        nav button:hover, nav button.active { background: var(--accent); color: white; }
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 15px; }
+        .section { display: none; }
+        .section.active { display: block; }
+        .card { background: var(--card); border-radius: 8px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px; }
+        h2, h3 { margin-top: 0; color: var(--primary); }
+        
+        /* Grid de Vagas */
+        .vagas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
+        .vaga-box { padding: 15px 10px; border-radius: 8px; text-align: center; font-weight: bold; border: 2px solid transparent; }
+        .vaga-livre { background: #dcfce7; color: #166534; border-color: #86efac; }
+        .vaga-ocupada { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+        .vaga-tag { display: block; font-size: 0.75rem; font-weight: normal; margin-top: 4px; }
+
+        /* Formulários */
+        .form-section-title { font-size: 0.95rem; color: var(--accent); border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin: 15px 0 12px 0; font-weight: 700; text-transform: uppercase; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 15px; }
+        .form-group { display: flex; flex-direction: column; }
+        label { font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; }
+        input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+        input:invalid:focus { border-color: var(--danger); outline: none; }
+        button.btn { background: var(--accent); color: white; border: none; padding: 12px 22px; border-radius: 6px; cursor: pointer; font-weight: 600; margin-top: 15px; font-size: 0.95rem; }
+        button.btn:hover { opacity: 0.9; }
+        button.btn-danger { background: var(--danger); padding: 8px 14px; margin-top: 0; }
+        button.btn-success { background: var(--success); }
+
+        /* Tabelas */
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; }
+        th { background: #f8fafc; font-size: 0.8rem; text-transform: uppercase; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; }
+        .badge-ativo { background: #fef3c7; color: #92400e; }
+        .badge-concluido { background: #dcfce7; color: #166534; }
+
+        /* Alertas e Cards Topo */
+        #alerta { position: fixed; top: 20px; right: 20px; padding: 15px 20px; border-radius: 6px; color: white; font-weight: 600; display: none; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
+        .stat-item { background: white; padding: 15px; border-radius: 8px; border-left: 4px solid var(--accent); }
+        .stat-item span { font-size: 1.5rem; font-weight: bold; display: block; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div id="alerta"></div>
+
+<header>
+    <div><strong>ParkControl</strong> | Gestão de Estacionamento</div>
+    <div id="relogio"></div>
+</header>
+
+<nav>
+    <button class="active" onclick="abrirAba('painel', this)">Pátio & Vagas</button>
+    <button onclick="abrirAba('cadastro', this)">Clientes & Veículos</button>
+    <button onclick="abrirAba('precos', this)">Tabela de Preços</button>
+    <button onclick="abrirAba('relatorios', this)">Relatórios</button>
+</nav>
+
+<div class="container">
+
+    <!-- ABA 1: PÁTIO & VAGAS -->
+    <div id="painel" class="section active">
+        <div class="stats-bar">
+            <div class="stat-item">Vagas Livres <span id="stat-livres">0</span></div>
+            <div class="stat-item" style="border-color: var(--danger);">Vagas Ocupadas <span id="stat-ocupadas">0</span></div>
+            <div class="stat-item" style="border-color: var(--warning);">Preferenciais Livres <span id="stat-pref">0</span></div>
+            <div class="stat-item" style="border-color: var(--success);">Faturamento Total <span id="stat-fat">R$ 0,00</span></div>
+        </div>
+
+        <div class="card">
+            <h3>Registrar Entrada de Veículo</h3>
+            <form id="form-entrada" class="form-grid" onsubmit="registrarEntrada(event)">
+                <div class="form-group">
+                    <label>Placa do Veículo *</label>
+                    <input type="text" id="ent-placa" list="lista-placas" placeholder="ABC1234 ou ABC1D23" maxlength="7" required>
+                    <datalist id="lista-placas"></datalist>
+                </div>
+                <div class="form-group">
+                    <label>Vaga Disponível *</label>
+                    <select id="ent-vaga" required></select>
+                </div>
+                <div class="form-group">
+                    <label>Modalidade de Cobrança *</label>
+                    <select id="ent-modalidade" required></select>
+                </div>
+                <div class="form-group" style="justify-content: flex-end;">
+                    <button type="submit" class="btn btn-success" style="margin-top:0;">Registrar Entrada</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Mapa de Vagas em Tempo Real</h3>
+            <div id="mapa-vagas" class="vagas-grid"></div>
+        </div>
+
+        <div class="card">
+            <h3>Veículos Estacionados no Momento</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Placa</th>
+                        <th>Vaga</th>
+                        <th>Entrada</th>
+                        <th>Modalidade</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-ativos"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA 2: CADASTRO UNIFICADO (CLIENTE + VEÍCULO) -->
+    <div id="cadastro" class="section">
+        <div class="card">
+            <h3>Cadastro Completo (Cliente e Veículo)</h3>
+            <form id="form-unificado" onsubmit="salvarCadastroCompleto(event)">
+                
+                <div class="form-section-title">1. Dados do Cliente</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Nome Completo *</label>
+                        <input type="text" id="cli-nome" minlength="3" pattern="[A-Za-zÀ-ÿ\s]+" title="Apenas letras e espaços" placeholder="Ex: João da Silva" required>
+                    </div>
+                    <div class="form-group">
+                        <label>CPF (11 dígitos) *</label>
+                        <input type="text" id="cli-cpf" placeholder="000.000.000-00" maxlength="14" oninput="mascaraCPF(this)" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Telefone com DDD *</label>
+                        <input type="text" id="cli-tel" placeholder="(11) 99999-9999" maxlength="15" oninput="mascaraTel(this)" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Plano Contratado *</label>
+                        <select id="cli-plano">
+                            <option value="Avulso">Avulso</option>
+                            <option value="Mensal">Mensal</option>
+                            <option value="Anual">Anual</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-section-title">2. Dados do Veículo</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Placa *</label>
+                        <input type="text" id="vei-placa" placeholder="ABC1D23" maxlength="7" style="text-transform: uppercase;" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Marca / Modelo *</label>
+                        <input type="text" id="vei-modelo" placeholder="Ex: Honda Civic" minlength="2" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Cor *</label>
+                        <input type="text" id="vei-cor" placeholder="Ex: Preto" pattern="[A-Za-zÀ-ÿ\s]+" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Tipo *</label>
+                        <select id="vei-tipo">
+                            <option value="Carro">Carro</option>
+                            <option value="Moto">Moto</option>
+                            <option value="Utilitário">Utilitário</option>
+                            <option value="Caminhonete">Caminhonete</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Tamanho *</label>
+                        <select id="vei-tamanho">
+                            <option value="Pequeno">Pequeno</option>
+                            <option value="Médio" selected>Médio</option>
+                            <option value="Grande">Grande</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Ano *</label>
+                        <input type="number" id="vei-ano" min="1920" max="2027" value="2024" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn">Salvar Cliente e Veículo</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Clientes e Veículos Cadastrados</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>CPF / Telefone</th>
+                        <th>Plano</th>
+                        <th>Placa</th>
+                        <th>Veículo</th>
+                        <th>Características</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-cadastros"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA 3: PREÇOS -->
+    <div id="precos" class="section">
+        <div class="card">
+            <h3>Configuração de Tarifas</h3>
+            <table>
+                <thead><tr><th>Modalidade</th><th>Valor Atual (R$)</th><th>Novo Valor</th><th>Ação</th></tr></thead>
+                <tbody id="tabela-precos"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA 4: RELATÓRIOS -->
+    <div id="relatorios" class="section">
+        <div class="card">
+            <h3>Relatório Geral de Movimentações e Receita</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Placa</th>
+                        <th>Vaga</th>
+                        <th>Modalidade</th>
+                        <th>Entrada</th>
+                        <th>Saída</th>
+                        <th>Valor Pago</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-relatorios"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    function mostrarAlerta(msg, erro = false) {
+        const el = document.getElementById('alerta');
+        el.textContent = msg;
+        el.style.background = erro ? 'var(--danger)' : 'var(--success)';
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 4000);
+    }
+
+    function abrirAba(id, btn) {
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    function mascaraCPF(i) {
+        let v = i.value.replace(/\D/g, "");
+        v = v.replace(/(\d{3})(\d)/, "$1.$2");
+        v = v.replace(/(\d{3})(\d)/, "$1.$2");
+        v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+        i.value = v;
+    }
+
+    function mascaraTel(i) {
+        let v = i.value.replace(/\D/g, "");
+        v = v.replace(/^(\d{2})(\d)/g, "($1) $2");
+        v = v.replace(/(\d)(\d{4})$/, "$1-$2");
+        i.value = v;
+    }
+
+    async function carregarTudo() {
+        const res = await fetch('/api/dados');
+        const dados = await res.json();
+
+        // 1. Vagas & Estatísticas
+        const mapa = document.getElementById('mapa-vagas');
+        const selVaga = document.getElementById('ent-vaga');
+        mapa.innerHTML = '';
+        selVaga.innerHTML = '<option value="">Selecione...</option>';
+
+        let livres = 0, ocupadas = 0, prefLivres = 0;
+
+        dados.vagas.forEach(v => {
+            if (v.ocupada) {
+                ocupadas++;
+            } else {
+                livres++;
+                if (v.categoria === 'Preferencial') prefLivres++;
+                selVaga.innerHTML += `<option value="${v.codigo}">${v.codigo} (${v.categoria})</option>`;
+            }
+
+            mapa.innerHTML += `
+                <div class="vaga-box ${v.ocupada ? 'vaga-ocupada' : 'vaga-livre'}">
+                    ${v.codigo}
+                    <span class="vaga-tag">${v.categoria}</span>
+                    <span class="vaga-tag"><strong>${v.ocupada ? 'OCUPADA' : 'LIVRE'}</strong></span>
+                </div>
+            `;
+        });
+
+        document.getElementById('stat-livres').textContent = livres;
+        document.getElementById('stat-ocupadas').textContent = ocupadas;
+        document.getElementById('stat-pref').textContent = prefLivres;
+
+        // 2. Preços
+        const tabPrecos = document.getElementById('tabela-precos');
+        const selMod = document.getElementById('ent-modalidade');
+        tabPrecos.innerHTML = '';
+        selMod.innerHTML = '';
+
+        dados.precos.forEach(p => {
+            selMod.innerHTML += `<option value="${p.modalidade}">${p.modalidade} - R$ ${p.valor.toFixed(2)}</option>`;
+            tabPrecos.innerHTML += `
+                <tr>
+                    <td><strong>${p.modalidade}</strong></td>
+                    <td>R$ ${p.valor.toFixed(2)}</td>
+                    <td><input type="number" step="0.01" min="0.01" id="preco-${p.modalidade}" value="${p.valor}"></td>
+                    <td><button class="btn" style="margin-top:0; padding:8px 14px;" onclick="atualizarPreco('${p.modalidade}')">Atualizar</button></td>
+                </tr>
+            `;
+        });
+
+        // 3. Cadastros Unificados (Clientes + Veículos) + Autocomplete de Placas
+        const tabCadastros = document.getElementById('tabela-cadastros');
+        const datalistPlacas = document.getElementById('lista-placas');
+        tabCadastros.innerHTML = '';
+        datalistPlacas.innerHTML = '';
+
+        dados.cadastros.forEach(item => {
+            datalistPlacas.innerHTML += `<option value="${item.placa}">${item.marca_modelo} - ${item.nome}</option>`;
+            tabCadastros.innerHTML += `
+                <tr>
+                    <td><strong>${item.nome}</strong></td>
+                    <td>CPF: ${item.cpf}<br><small>${item.telefone}</small></td>
+                    <td><span class="badge badge-ativo">${item.plano}</span></td>
+                    <td><strong>${item.placa}</strong></td>
+                    <td>${item.marca_modelo} (${item.ano})</td>
+                    <td>${item.cor} | ${item.tipo} (${item.tamanho})</td>
+                </tr>
+            `;
+        });
+
+        // 4. Movimentações & Relatórios
+        const tabAtivos = document.getElementById('tabela-ativos');
+        const tabRel = document.getElementById('tabela-relatorios');
+        tabAtivos.innerHTML = '';
+        tabRel.innerHTML = '';
+        let faturamento = 0;
+
+        dados.movimentacoes.forEach(m => {
+            faturamento += m.valor_pago;
+            if (m.status === 'ATIVO') {
+                tabAtivos.innerHTML += `
+                    <tr>
+                        <td><strong>${m.placa}</strong></td>
+                        <td>${m.vaga_codigo}</td>
+                        <td>${m.entrada}</td>
+                        <td>${m.modalidade}</td>
+                        <td><button class="btn btn-danger" onclick="registrarSaida(${m.id})">Finalizar / Saída</button></td>
+                    </tr>
+                `;
+            }
+
+            tabRel.innerHTML += `
+                <tr>
+                    <td>${m.id}</td>
+                    <td><strong>${m.placa}</strong></td>
+                    <td>${m.vaga_codigo}</td>
+                    <td>${m.modalidade}</td>
+                    <td>${m.entrada}</td>
+                    <td>${m.saida || '-'}</td>
+                    <td>R$ ${m.valor_pago.toFixed(2)}</td>
+                    <td><span class="badge ${m.status === 'ATIVO' ? 'badge-ativo' : 'badge-concluido'}">${m.status}</span></td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('stat-fat').textContent = `R$ ${faturamento.toFixed(2)}`;
+    }
+
+    async function salvarCadastroCompleto(e) {
+        e.preventDefault();
+        const payload = {
+            nome: document.getElementById('cli-nome').value,
+            cpf: document.getElementById('cli-cpf').value,
+            telefone: document.getElementById('cli-tel').value,
+            plano: document.getElementById('cli-plano').value,
+            placa: document.getElementById('vei-placa').value,
+            marca_modelo: document.getElementById('vei-modelo').value,
+            cor: document.getElementById('vei-cor').value,
+            tipo: document.getElementById('vei-tipo').value,
+            tamanho: document.getElementById('vei-tamanho').value,
+            ano: document.getElementById('vei-ano').value
+        };
+
+        const res = await fetch('/api/cadastro-completo', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return mostrarAlerta(data.erro, true);
+        
+        mostrarAlerta(data.mensagem);
+        e.target.reset();
+        carregarTudo();
+    }
+
+    async function atualizarPreco(modalidade) {
+        const valor = document.getElementById(`preco-${modalidade}`).value;
+        const res = await fetch('/api/precos', {
+            method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({modalidade, valor})
+        });
+        const data = await res.json();
+        if (!res.ok) return mostrarAlerta(data.erro, true);
+        mostrarAlerta(data.mensagem);
+        carregarTudo();
+    }
+
+    async function registrarEntrada(e) {
+        e.preventDefault();
+        const payload = {
+            placa: document.getElementById('ent-placa').value,
+            vaga_codigo: document.getElementById('ent-vaga').value,
+            modalidade: document.getElementById('ent-modalidade').value
+        };
+        const res = await fetch('/api/entrada', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return mostrarAlerta(data.erro, true);
+        mostrarAlerta(data.mensagem);
+        e.target.reset();
+        carregarTudo();
+    }
+
+    async function registrarSaida(id) {
+        const res = await fetch(`/api/saida/${id}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) return mostrarAlerta(data.erro, true);
+        mostrarAlerta(data.mensagem);
+        carregarTudo();
+    }
+
+    setInterval(() => {
+        document.getElementById('relogio').textContent = new Date().toLocaleString('pt-BR');
+    }, 1000);
+
+    carregarTudo();
+</script>
+</body>
+</html>
